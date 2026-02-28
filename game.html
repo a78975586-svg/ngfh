@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>لعبة الحطاب الأسطوري المحدثة</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #121212;
+            color: white;
+            margin: 0;
+            padding: 10px;
+            text-align: center;
+            user-select: none;
+        }
+        .stats-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            background: #222;
+            padding: 15px;
+            border-radius: 15px;
+            border: 2px solid #f39c12;
+            margin-bottom: 10px;
+        }
+        .stat-box { background: #333; padding: 10px; border-radius: 8px; }
+        .stat-box span { color: #f1c40f; font-weight: bold; font-size: 1.2em; }
+
+        .game-area { margin: 20px auto; }
+        .tree { 
+            font-size: 100px; 
+            cursor: pointer; 
+            transition: transform 0.1s; 
+            display: inline-block;
+        }
+        .tree:active { transform: scale(0.9); }
+        
+        /* الهالات */
+        .aura-star { filter: drop-shadow(0 0 15px gold); }
+        .aura-red { filter: drop-shadow(0 0 15px red); }
+        .aura-demon { filter: drop-shadow(0 0 20px #9b59b6) brightness(0.5); } /* نور أسود/بنفسجي */
+
+        .health-bar-container {
+            width: 200px; height: 15px; background: #444;
+            margin: 10px auto; border-radius: 10px; overflow: hidden;
+        }
+        .health-bar { height: 100%; background: #2ecc71; width: 100%; }
+
+        .card {
+            background: #1e272e; padding: 15px; border-radius: 15px;
+            margin: 10px 0; border: 1px solid #34495e;
+        }
+        button {
+            background: #d35400; color: white; border: none;
+            padding: 12px; margin: 5px; border-radius: 8px;
+            cursor: pointer; width: 90%; font-weight: bold; font-size: 16px;
+        }
+        button:disabled { background: #555; }
+        .sell-btn { background: #27ae60; }
+        
+        #petInfo { color: #f1c40f; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>🪓 الحطاب الأسطوري</h1>
+
+    <div class="stats-container">
+        <div class="stat-box">💰 الفلوس: <span id="moneyDisplay">0</span>$</div>
+        <div class="stat-box">⚔️ الضرر: <span id="damageDisplay">1</span></div>
+        <div class="stat-box">⭐ خشب نجوم: <span id="wood_star">0</span></div>
+        <div class="stat-box">🔴 خشب أحمر: <span id="wood_red">0</span></div>
+        <div class="stat-box">😈 خشب شيطاني: <span id="wood_demon">0</span></div>
+        <div class="stat-box">🪵 خشب عادي: <span id="wood_normal">0</span></div>
+    </div>
+
+    <div class="game-area">
+        <div id="treeEmoji" class="tree" onclick="chopTree()">🌳</div>
+        <div class="health-bar-container"><div id="treeHealth" class="health-bar"></div></div>
+        <div id="hpText">10 / 10</div>
+    </div>
+
+    <div class="card">
+        <h3>🐾 مرافقك الحالي</h3>
+        <div id="petEmoji" style="font-size: 40px;">👤</div>
+        <div id="petInfo">لا يوجد حيوان</div>
+        <button onclick="searchPet()">تغيير الحيوان (100$)</button>
+    </div>
+
+    <div class="card">
+        <h3>🛒 بيع كل الخشب</h3>
+        <button class="sell-btn" onclick="sellAll()">بيع كل المحصول فوراً</button>
+    </div>
+
+    <div class="card" style="background: #2c3e50;">
+        <h3>🔨 متجر الفؤوس</h3>
+        <button id="axe1" onclick="buyAxe(1, 50, 10)">فأس لفل 1 (ضرر 10) - 50$</button>
+        <button id="axe2" onclick="buyAxe(2, 100, 50)">فأس لفل 2 (ضرر 50) - 100$</button>
+        <button id="axe3" onclick="buyAxe(3, 200, 100)">فأس لفل 3 (ضرر 100) - 200$</button>
+        <button id="axe4" onclick="buyAxe(4, 1000, 500)">فأس الأساطير (ضرر 500) - 1000$</button>
+    </div>
+
+    <script>
+        let money = 0;
+        let damage = 1;
+        let wood = { normal: 0, star: 0, red: 0, demon: 0 };
+        let moneyMultiplier = 1;
+        let autoChop = null;
+
+        const sounds = ["يا مهدي", "يا حسنين", "يا يعقوب", "بشتركم", "يا زانجي"];
+
+        function speak(text) {
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'ar-SA';
+            window.speechSynthesis.speak(msg);
+        }
+
+        let treeTypes = {
+            normal: { emoji: '🌳', hp: 10, price: 1, class: '' },
+            star: { emoji: '🌲', hp: 100, price: 50, class: 'aura-star' },
+            red: { emoji: '🍁', hp: 300, price: 100, class: 'aura-red' },
+            demon: { emoji: '🥀', hp: 1000, price: 1000, class: 'aura-demon' }
+        };
+
+        let currentTree = { type: 'normal', hp: 10, maxHp: 10 };
+
+        function updateUI() {
+            document.getElementById('moneyDisplay').innerText = money;
+            document.getElementById('damageDisplay').innerText = damage;
+            document.getElementById('wood_normal').innerText = wood.normal;
+            document.getElementById('wood_star').innerText = wood.star;
+            document.getElementById('wood_red').innerText = wood.red;
+            document.getElementById('wood_demon').innerText = wood.demon;
+            
+            let percent = (currentTree.hp / currentTree.maxHp) * 100;
+            document.getElementById('treeHealth').style.width = percent + '%';
+            document.getElementById('hpText').innerText = currentTree.hp + " / " + currentTree.maxHp;
+        }
+
+        function chopTree() {
+            if (currentTree.hp <= 0) return;
+
+            // نطق الصوت
+            let randomSound = sounds[Math.floor(Math.random() * sounds.length)];
+            speak(randomSound);
+
+            currentTree.hp -= damage;
+            if (currentTree.hp <= 0) {
+                wood[currentTree.type]++;
+                spawnTree();
+            }
+            updateUI();
+        }
+
+        function spawnTree() {
+            let rand = Math.random() * 100;
+            let type = 'normal';
+
+            if (rand <= 1) type = 'demon';
+            else if (rand <= 11) type = 'red';
+            else if (rand <= 61) type = 'star';
+
+            currentTree = {
+                type: type,
+                hp: treeTypes[type].hp,
+                maxHp: treeTypes[type].hp
+            };
+
+            let el = document.getElementById('treeEmoji');
+            el.innerText = treeTypes[type].emoji;
+            el.className = 'tree ' + treeTypes[type].class;
+        }
+
+        function sellAll() {
+            let total = (wood.normal * treeTypes.normal.price) +
+                        (wood.star * treeTypes.star.price) +
+                        (wood.red * treeTypes.red.price) +
+                        (wood.demon * treeTypes.demon.price);
+            
+            let finalGain = total * moneyMultiplier;
+            if (finalGain > 0) {
+                money += finalGain;
+                wood = { normal: 0, star: 0, red: 0, demon: 0 };
+                speak("تم بيع كل الخشب");
+            }
+            updateUI();
+        }
+
+        function buyAxe(id, cost, dmg) {
+            if (money >= cost) {
+                money -= cost;
+                damage = dmg;
+                document.getElementById('axe' + id).disabled = true;
+                speak("مبروك الفأس الجديد");
+                updateUI();
+            }
+        }
+
+        function searchPet() {
+            if (money < 100) {
+                speak("لا تملك المال");
+                return;
+            }
+            money -= 100;
+            if (autoChop) clearInterval(autoChop);
+            moneyMultiplier = 1;
+
+            let rand = Math.random() * 100;
+            let petE = document.getElementById('petEmoji');
+            let petI = document.getElementById('petInfo');
+
+            if (rand < 10) {
+                petE.innerText = "🐉";
+                petI.innerText = "التنين: يضاعف المال 5 مرات";
+                moneyMultiplier = 5;
+            } else if (rand < 40) {
+                petE.innerText = "🐰";
+                petI.innerText = "الأرنب: يكسر تلقائياً كل ثانية";
+                autoChop = setInterval(chopTree, 1000);
+            } else {
+                petE.innerText = "🐶";
+                petI.innerText = "الكلب: يزيد قوتك +5";
+                damage += 5;
+            }
+            speak("حصلت على حيوان جديد");
+            updateUI();
+        }
+
+        updateUI();
+    </script>
+</body>
+</html>
